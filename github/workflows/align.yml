@@ -1,0 +1,48 @@
+name: align-lyrics
+
+on:
+  push:
+    paths:
+      - "raat.m4a"
+      - "song.mp3"
+      - "align_lyrics.py"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  align:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+
+      - name: Install CPU PyTorch, torchaudio and Demucs
+        run: |
+          pip install --index-url https://download.pytorch.org/whl/cpu torch==2.5.1 torchaudio==2.5.1
+          pip install demucs==4.0.1 "numpy<2"
+
+      - name: Prepare song.mp3
+        run: |
+          if [ ! -f song.mp3 ]; then
+            ffmpeg -y -v error -i raat.m4a -codec:a libmp3lame -b:a 192k song.mp3
+          fi
+
+      - name: Force-align lyrics
+        run: python3 align_lyrics.py song.mp3
+
+      - name: Commit timing.json
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add timing.json
+          git commit -m "Add timing.json from forced alignment" || echo "No changes to commit"
+          git push
